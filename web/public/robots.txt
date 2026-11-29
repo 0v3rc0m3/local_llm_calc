@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://local-llm-calc.0v3rc0m3.workers.dev/sitemap-index.xml

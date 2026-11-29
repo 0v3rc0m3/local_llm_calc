@@ -1,0 +1,540 @@
+---
+import Layout from '../layouts/Layout.astro';
+import hardwareList from '../../../data/hardware.json';
+import modelList from '../../../data/models.json';
+import matrix from '../../../data/matrix.json';
+import { ui, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = ui[lang];
+const prefix = lang === 'ko' ? '/ko' : '';
+
+// 다양한 하드웨어와 모델이 골고루 섞인 대표 조합 9개 자동 엄선
+const targetHwKeywords = ['4090', '4060', '5090', 'm4', 'm3', 'm2', 'ultra', 'ryzen', '3060'];
+const usedHw = new Set<string>();
+const usedModels = new Set<string>();
+const featuredLinks: typeof matrix = [];
+
+for (const kw of targetHwKeywords) {
+  if (featuredLinks.length >= 9) break;
+  const candidate =
+    matrix.find(
+      (item) =>
+        item.hardware_name.toLowerCase().includes(kw) &&
+        !usedHw.has(item.hardware_id) &&
+        !usedModels.has(item.model_id)
+    ) ||
+    matrix.find(
+      (item) =>
+        item.hardware_name.toLowerCase().includes(kw) &&
+        !usedHw.has(item.hardware_id)
+    );
+
+  if (candidate) {
+    featuredLinks.push(candidate);
+    usedHw.add(candidate.hardware_id);
+    usedModels.add(candidate.model_id);
+  }
+}
+
+// 9개가 안 채워졌을 경우 서로 다른 하드웨어 기준으로 보충
+for (const item of matrix) {
+  if (featuredLinks.length >= 9) break;
+  if (!usedHw.has(item.hardware_id)) {
+    featuredLinks.push(item);
+    usedHw.add(item.hardware_id);
+  }
+}
+---
+
+<Layout title={t.siteTitle}>
+  <!-- 언어 전환 바 -->
+  <div class="flex justify-end mb-6">
+    <div class="inline-flex items-center rounded-lg bg-slate-900 border border-slate-800 p-1 text-xs font-semibold">
+      <a
+        href="/"
+        class={`px-2.5 py-1 rounded-md transition ${lang === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'}`}
+      >
+        EN
+      </a>
+      <a
+        href="/ko/"
+        class={`px-2.5 py-1 rounded-md transition ${lang === 'ko' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'}`}
+      >
+        KR
+      </a>
+    </div>
+  </div>
+
+  <section class="text-center mb-10">
+    <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight mb-3">
+      {t.heroTitle}
+    </h1>
+    <p class="text-slate-400 max-w-xl mx-auto text-sm sm:text-base">
+      {t.heroDesc}
+    </p>
+  </section>
+
+  <!-- 인터랙티브 계산기 카드 -->
+  <section id="calculator-section" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl mb-12 scroll-mt-6">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+      <!-- 1. 검색 가능한 하드웨어 드롭다운 -->
+      <div class="relative" id="hw-combobox">
+        <label for="hw-search" class="block text-xs font-semibold text-slate-400 uppercase mb-2">
+          {t.step1}
+        </label>
+        <div class="relative">
+          <input
+            id="hw-search"
+            type="text"
+            autocomplete="off"
+            placeholder={t.hwPlaceholder}
+            value={hardwareList[0]?.name || ''}
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-3 pr-9 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+          />
+          <button
+            type="button"
+            id="hw-toggle"
+            aria-label="Toggle hardware list"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs px-1"
+          >
+            ▼
+          </button>
+        </div>
+        <div
+          id="hw-dropdown"
+          class="hidden absolute z-30 mt-1 w-full max-h-64 overflow-y-auto bg-slate-950 border border-slate-700 rounded-lg shadow-2xl"
+        ></div>
+        <p class="mt-2 text-xs text-slate-400 leading-relaxed">
+          {t.igpuHint}
+        </p>
+      </div>
+
+      <!-- 2. 검색 가능한 모델 드롭다운 -->
+      <div class="relative" id="model-combobox">
+        <label for="model-search" class="block text-xs font-semibold text-slate-400 uppercase mb-2">
+          {t.step2}
+        </label>
+        <div class="relative">
+          <input
+            id="model-search"
+            type="text"
+            autocomplete="off"
+            placeholder={t.modelPlaceholder}
+            value={modelList[0]?.name || ''}
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-3 pr-9 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+          />
+          <button
+            type="button"
+            id="model-toggle"
+            aria-label="Toggle model list"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs px-1"
+          >
+            ▼
+          </button>
+        </div>
+        <div
+          id="model-dropdown"
+          class="hidden absolute z-30 mt-1 w-full max-h-64 overflow-y-auto bg-slate-950 border border-slate-700 rounded-lg shadow-2xl"
+        ></div>
+      </div>
+    </div>
+
+    <!-- 3개 양자화 동시 비교 결과 영역 -->
+    <div id="result-box" class="space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {[
+          { key: 'Q4_K_M', label: t.q4Label },
+          { key: 'Q8_0', label: t.q8Label },
+          { key: 'FP16', label: t.fp16Label },
+        ].map((q) => (
+          <div class="bg-slate-950 rounded-xl p-4 border border-slate-800 flex flex-col justify-between">
+            <div class="mb-3">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-bold text-slate-300">{q.label}</span>
+              </div>
+              <div id={`res-status-${q.key}`} class="text-lg font-bold text-emerald-400">
+                Fast
+              </div>
+            </div>
+
+            <div class="space-y-1.5 border-t border-slate-800 pt-3 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">{t.estSpeed}</span>
+                <strong id={`res-tps-${q.key}`} class="text-sm text-slate-100">0 tok/s</strong>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">{t.thReqMem}</span>
+                <strong id={`res-mem-${q.key}`} class="text-slate-200">0 GB / 0 GB</strong>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <!-- 공통 Ollama 명령어 + 복사 + 상세 보기 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950 rounded-lg px-3.5 py-2.5 border border-slate-800">
+        <code id="res-cmd" class="text-xs text-emerald-300 font-mono truncate">ollama run ...</code>
+        <div class="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            id="copy-cmd-btn"
+            class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-medium transition cursor-pointer"
+          >
+            {t.copy}
+          </button>
+          <a id="res-link" href="#" class="text-xs text-slate-400 hover:text-white underline">
+            {t.fullDetails}
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 엄선된 인기 조합 9개 -->
+  <section>
+    <h2 class="text-lg font-bold mb-4 text-slate-200">{t.popularTitle}</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+      {featuredLinks.map((item) => (
+        <a
+          href={`${prefix}/${item.slug}`}
+          data-hw-id={item.hardware_id}
+          data-model-id={item.model_id}
+          class="popular-card block p-3 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-emerald-500/50 transition text-xs"
+        >
+          <div class="font-semibold text-slate-200 truncate">{item.hardware_name}</div>
+          <div class="text-slate-400 truncate">+ {item.model_name}</div>
+        </a>
+      ))}
+    </div>
+  </section>
+</Layout>
+
+<script define:vars={{ matrix, hardwareList, modelList, prefix, noResults: t.noResults, copyText: t.copy, copiedText: t.copied, statusMap: t.statusMap, lang }}>
+  let selectedHwId = hardwareList[0]?.id || '';
+  let selectedModelId = modelList[0]?.id || '';
+
+  // 한글 검색어 -> 영문 키워드 별칭 사전
+  const aliasMap = {
+    맥북: ['apple', 'm1', 'm2', 'm3', 'm4'],
+    애플: ['apple', 'm1', 'm2', 'm3', 'm4'],
+    맥: ['apple', 'm1', 'm2', 'm3', 'm4'],
+    엔비디아: ['nvidia', 'rtx', 'gtx'],
+    지포스: ['rtx', 'gtx'],
+    라데온: ['amd', 'rx', 'radeon'],
+    암드: ['amd', 'rx', 'ryzen'],
+    라이젠: ['ryzen', 'amd'],
+    인텔: ['intel', 'ultra', 'arc', 'core'],
+    울트라: ['ultra', 'intel'],
+    노트북: ['laptop'],
+    랩탑: ['laptop'],
+    데스크탑: ['desktop'],
+    라마: ['llama'],
+    딥시크: ['deepseek'],
+    큐웬: ['qwen'],
+    쿠웬: ['qwen'],
+    젬마: ['gemma'],
+    제마: ['gemma'],
+    미스트랄: ['mistral'],
+    파이: ['phi'],
+  };
+
+  function matchesQuery(item, q) {
+    if (!q) return true;
+    const words = `${item.name} ${item.category || ''}`
+      .toLowerCase()
+      .split(/[\s\-_()/]+/)
+      .filter(Boolean);
+    const tokens = q.split(/\s+/).filter(Boolean);
+
+    return tokens.every((token) => {
+      if (words.some((w) => w.startsWith(token))) return true;
+      for (const [koKey, enKeywords] of Object.entries(aliasMap)) {
+        if (koKey.startsWith(token) || token.startsWith(koKey)) {
+          if (enKeywords.some((kw) => words.some((w) => w.startsWith(kw)))) {
+            return true;
+          }
+        }
+      }
+      return false;
+    });
+  }
+
+  function setupSearchableDropdown({ inputId, toggleId, dropdownId, containerId, items, showCategory, getSelectedId, onSelect }) {
+    const input = document.getElementById(inputId);
+    const toggle = document.getElementById(toggleId);
+    const dropdown = document.getElementById(dropdownId);
+    const container = document.getElementById(containerId);
+
+    let activeIndex = -1;
+    let optionButtons = [];
+    let filteredItems = [];
+
+    function updateHighlight() {
+      optionButtons.forEach((btn, idx) => {
+        const isSelected = filteredItems[idx]?.id === getSelectedId();
+        if (idx === activeIndex) {
+          btn.className = 'w-full text-left px-3 py-2 text-sm transition flex items-center justify-between bg-emerald-600 text-white font-semibold';
+          btn.scrollIntoView({ block: 'nearest' });
+        } else if (isSelected) {
+          btn.className = 'w-full text-left px-3 py-2 text-sm transition flex items-center justify-between bg-emerald-600/20 text-emerald-300 font-semibold hover:bg-slate-800';
+        } else {
+          btn.className = 'w-full text-left px-3 py-2 text-sm transition flex items-center justify-between text-slate-200 hover:bg-slate-800';
+        }
+      });
+    }
+
+    function selectItem(item) {
+      onSelect(item);
+      input.value = item.name;
+      dropdown.classList.add('hidden');
+      activeIndex = -1;
+    }
+
+    function renderList(filterText = '', isShowAll = false) {
+      const q = filterText.trim().toLowerCase();
+      filteredItems = q ? items.filter((item) => matchesQuery(item, q)) : items;
+
+      dropdown.innerHTML = '';
+      optionButtons = [];
+
+      if (filteredItems.length === 0) {
+        activeIndex = -1;
+        const empty = document.createElement('div');
+        empty.className = 'px-3 py-3 text-xs text-slate-500 text-center';
+        empty.textContent = noResults;
+        dropdown.appendChild(empty);
+        return;
+      }
+
+      if (showCategory) {
+        const cats = [...new Set(filteredItems.map((i) => i.category))];
+        const orderedItems = [];
+        cats.forEach((cat) => {
+          const header = document.createElement('div');
+          header.className = 'px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900 border-b border-slate-800';
+          header.textContent = cat;
+          dropdown.appendChild(header);
+
+          filteredItems.filter((i) => i.category === cat).forEach((item) => {
+            const idx = orderedItems.length;
+            orderedItems.push(item);
+            const btn = createOptionEl(item, idx);
+            optionButtons.push(btn);
+            dropdown.appendChild(btn);
+          });
+        });
+        filteredItems = orderedItems;
+      } else {
+        filteredItems.forEach((item, idx) => {
+          const btn = createOptionEl(item, idx);
+          optionButtons.push(btn);
+          dropdown.appendChild(btn);
+        });
+      }
+
+      if (isShowAll) {
+        const currentIdx = filteredItems.findIndex((i) => i.id === getSelectedId());
+        activeIndex = currentIdx >= 0 ? currentIdx : 0;
+      } else {
+        activeIndex = 0;
+      }
+      updateHighlight();
+    }
+
+    function createOptionEl(item, idx) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = item.name;
+      btn.addEventListener('mouseenter', () => {
+        activeIndex = idx;
+        updateHighlight();
+      });
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        selectItem(item);
+      });
+      return btn;
+    }
+
+    function openDropdown(showAll = false) {
+      renderList(showAll ? '' : input.value, showAll);
+      dropdown.classList.remove('hidden');
+    }
+
+    input.addEventListener('focus', () => {
+      input.select();
+      openDropdown(true);
+    });
+
+    input.addEventListener('input', () => {
+      openDropdown(false);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+
+      const isOpen = !dropdown.classList.contains('hidden');
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!isOpen) {
+          openDropdown(false);
+          return;
+        }
+        if (optionButtons.length > 0) {
+          activeIndex = (activeIndex + 1) % optionButtons.length;
+          updateHighlight();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isOpen) {
+          openDropdown(false);
+          return;
+        }
+        if (optionButtons.length > 0) {
+          activeIndex = (activeIndex - 1 + optionButtons.length) % optionButtons.length;
+          updateHighlight();
+        }
+      } else if (e.key === 'Enter') {
+        if (isOpen && activeIndex >= 0 && filteredItems[activeIndex]) {
+          e.preventDefault();
+          selectItem(filteredItems[activeIndex]);
+          input.blur();
+        }
+      } else if (e.key === 'Escape') {
+        dropdown.classList.add('hidden');
+        const current = items.find((i) => i.id === getSelectedId());
+        if (current) input.value = current.name;
+        input.blur();
+      }
+    });
+
+    toggle.addEventListener('click', () => {
+      if (dropdown.classList.contains('hidden')) {
+        input.focus();
+      } else {
+        dropdown.classList.add('hidden');
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!container.contains(e.target)) {
+        dropdown.classList.add('hidden');
+        const current = items.find((i) => i.id === getSelectedId());
+        if (current) input.value = current.name;
+      }
+    });
+  }
+
+  setupSearchableDropdown({
+    inputId: 'hw-search',
+    toggleId: 'hw-toggle',
+    dropdownId: 'hw-dropdown',
+    containerId: 'hw-combobox',
+    items: hardwareList,
+    showCategory: true,
+    getSelectedId: () => selectedHwId,
+    onSelect: (item) => {
+      selectedHwId = item.id;
+      updateResult();
+    },
+  });
+
+  setupSearchableDropdown({
+    inputId: 'model-search',
+    toggleId: 'model-toggle',
+    dropdownId: 'model-dropdown',
+    containerId: 'model-combobox',
+    items: modelList,
+    showCategory: false,
+    getSelectedId: () => selectedModelId,
+    onSelect: (item) => {
+      selectedModelId = item.id;
+      updateResult();
+    },
+  });
+
+  function formatStatus(status, canRun) {
+    if (statusMap[status]) return statusMap[status];
+    if (lang === 'ko' && !canRun) return `실행 불가 (${status})`;
+    return status;
+  }
+
+  const popularCards = document.querySelectorAll('.popular-card');
+  const calcSection = document.getElementById('calculator-section');
+
+  function syncPopularHighlight() {
+    popularCards.forEach((card) => {
+      const isActive =
+        card.dataset.hwId === selectedHwId &&
+        card.dataset.modelId === selectedModelId;
+      card.classList.toggle('border-emerald-500', isActive);
+      card.classList.toggle('bg-emerald-950/30', isActive);
+      card.classList.toggle('border-slate-800', !isActive);
+      card.classList.toggle('bg-slate-900/60', !isActive);
+    });
+  }
+
+  function updateResult() {
+    const entry = matrix.find((m) => m.hardware_id === selectedHwId && m.model_id === selectedModelId);
+    if (!entry) return;
+
+    ['Q4_K_M', 'Q8_0', 'FP16'].forEach((q) => {
+      const r = entry.results[q];
+      const statusEl = document.getElementById(`res-status-${q}`);
+      statusEl.textContent = formatStatus(r.status, r.can_run);
+
+      statusEl.className = 'text-lg font-bold ' + (
+        r.status === 'Fast' ? 'text-emerald-400' :
+        r.status === 'Usable' ? 'text-amber-400' : 'text-rose-400'
+      );
+
+      document.getElementById(`res-tps-${q}`).textContent = r.can_run ? `${r.est_tps} tok/s` : 'N/A';
+      document.getElementById(`res-mem-${q}`).textContent = `${r.required_mem_gb} GB / ${r.usable_mem_gb} GB`;
+    });
+
+    document.getElementById('res-cmd').textContent = entry.ollama_cmd;
+    document.getElementById('res-link').href = `${prefix}/${entry.slug}`;
+    syncPopularHighlight();
+  }
+
+  const copyBtn = document.getElementById('copy-cmd-btn');
+  copyBtn.addEventListener('click', async () => {
+    const cmd = document.getElementById('res-cmd').textContent;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      copyBtn.textContent = copiedText;
+      setTimeout(() => {
+        copyBtn.textContent = copyText;
+      }, 1500);
+    } catch (err) {
+      console.error('Copy failed:', err);
+    }
+  });
+
+  popularCards.forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+
+      const hw = hardwareList.find((h) => h.id === card.dataset.hwId);
+      const model = modelList.find((m) => m.id === card.dataset.modelId);
+      if (!hw || !model) return;
+
+      selectedHwId = hw.id;
+      selectedModelId = model.id;
+      document.getElementById('hw-search').value = hw.name;
+      document.getElementById('model-search').value = model.name;
+
+      updateResult();
+      calcSection?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  updateResult();
+</script>

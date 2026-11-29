@@ -1,0 +1,15 @@
+---
+import DetailPage from '../../components/DetailPage.astro';
+import matrix from '../../../../data/matrix.json';
+
+export function getStaticPaths() {
+  return matrix.map((item) => ({
+    params: { slug: item.slug },
+    props: { item },
+  }));
+}
+
+const { item } = Astro.props;
+---
+
+<DetailPage item={item} lang="ko" />
